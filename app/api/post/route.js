@@ -2,165 +2,60 @@ import { ImageResponse } from 'next/og';
 
 export const runtime = 'edge';
 
+
+const fuente = 'https://cdn.jsdelivr.net/fontsource/fonts/cormorant-garamond@latest/latin-400-';
+const tipografia = 'Cormorant Garamond';
+const drive = /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+(?:\?resourcekey=[\w-]+)?$/;
+
+async function cargarFuente(estilo) {
+  const r = await fetch(fuente + estilo + '.ttf');
+  if (!r.ok) throw new Error('No se pudo cargar Cormorant Garamond');
+  return { name: tipografia, data: await r.arrayBuffer(), weight: 400, style: estilo };
+}
+
 export async function GET(request) {
+  const q = new URL(request.url).searchParams;
+  const foto = q.get('foto');
+  const logo = q.get('logo');
+  if (!drive.test(foto || '') || (logo && !drive.test(logo))) {
+    return new Response('Usa una URL directa de Drive para la foto y el logo', { status: 400 });
+  }
+  const editorial = q.get('opcion') === '2';
+  const story = /^(story|stories)$/.test(q.get('formato') || '');
+  const width = 1080;
+  const height = story ? 1920 : 1350;
+  const producto = (q.get('producto') || (story && q.get('frase')) || 'Selección Sandi').trim().slice(0, 85);
+  const lema = (q.get('lema') || q.get('frase') || 'Para que me lleves cerquita').trim().slice(0, 100);
+  const titulo = { fontSize: producto.length > 36 ? 56 : producto.length > 23 ? 72 : 90, textAlign: 'center', lineHeight: 1.02 };
+  const cabecera = { fontSize: 29, letterSpacing: 5 };
+  const columna = { display: 'flex', flexDirection: 'column', alignItems: 'center' };
+  const fotoAlto = story ? 1000 : 760;
   try {
-    const { searchParams } = new URL(request.url);
-    const opcion = searchParams.get('opcion') || '1';
-    const formato = searchParams.get('formato') || 'post'; // 'post' (4:5) o 'story' (9:16)
-    const fotoUrl = searchParams.get('foto');
-    const logoUrl = searchParams.get('logo');
-    const frase = searchParams.get('frase') || 'Para que me lleves cerquita';
-    const subtitulo = searchParams.get('subtitulo') || 'COLECCIÓN SANDI';
-
-    if (!fotoUrl) {
-      return new Response('Falta el parámetro foto', { status: 400 });
-    }
-
-    const fontData = await fetch(
-      'https://cdn.jsdelivr.net/fontsource/fonts/cormorant-garamond@latest/latin-400-normal.ttf'
-    ).then((res) => {
-      if (!res.ok) throw new Error('Error cargando fuente: HTTP ' + res.status);
-      return res.arrayBuffer();
-    });
-
-    const esStory = formato === 'story';
-    const esEditorial = opcion === '2';
-    const width = 1080;
-    const height = esStory ? 1920 : 1350;
-
-    return new ImageResponse(
-      (
-        <div
-          style={{
-            width: `${width}px`,
-            height: `${height}px`,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: esEditorial
-              ? 'linear-gradient(160deg, #EFE5F5 0%, #DFCCE9 100%)'
-              : 'linear-gradient(180deg, #FAF7FC 0%, #F1E8F6 100%)',
-            padding: esStory ? '130px 75px 150px 75px' : esEditorial ? '70px' : '80px',
-            fontFamily: '"Cormorant Garamond"',
-            position: 'relative',
-          }}
-        >
-          {/* Marco decorativo */}
-          <div
-            style={{
-              position: 'absolute',
-              top: esStory ? '54px' : '36px',
-              left: esStory ? '44px' : '36px',
-              right: esStory ? '44px' : '36px',
-              bottom: esStory ? '54px' : '36px',
-              border: esEditorial
-                ? '1.5px solid rgba(61, 41, 68, 0.18)'
-                : '1.5px solid rgba(61, 41, 68, 0.12)',
-              borderRadius: esEditorial ? '0px' : '28px',
-              display: 'flex',
-            }}
-          />
-
-          {/* Cabecera */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '95px',
-              zIndex: 2,
-            }}
-          >
-            {!esEditorial && logoUrl ? (
-              <img src={logoUrl} height={80} style={{ objectFit: 'contain' }} />
-            ) : (
-              <span
-                style={{
-                  fontSize: '28px',
-                  letterSpacing: '0.28em',
-                  textTransform: 'uppercase',
-                  color: '#5C4166',
-                  textAlign: 'center',
-                }}
-              >
-                {subtitulo}
-              </span>
-            )}
-          </div>
-
-          {/* Contenedor central de la foto */}
-          <div
-            style={{
-              width: esStory ? '900px' : esEditorial ? '860px' : '840px',
-              height: esStory ? '1260px' : esEditorial ? '980px' : '880px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: '#FFFFFF',
-              borderRadius: esEditorial ? '4px' : '24px',
-              padding: esEditorial ? '24px' : '32px',
-              boxShadow: '0 24px 60px rgba(61, 41, 68, 0.14)',
-              zIndex: 2,
-            }}
-          >
-            <img
-              src={fotoUrl}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                borderRadius: esEditorial ? '2px' : '16px',
-              }}
-            />
-          </div>
-
-          {/* Pie */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: '100px',
-              width: '100%',
-              zIndex: 2,
-              padding: '0 20px',
-            }}
-          >
-            {!esEditorial ? (
-              <span
-                style={{
-                  fontSize: esStory ? '48px' : '44px',
-                  color: '#3D2944',
-                  letterSpacing: '0.02em',
-                  textAlign: 'center',
-                }}
-              >
-                {frase}
-              </span>
-            ) : logoUrl ? (
-              <img src={logoUrl} height={62} style={{ objectFit: 'contain', opacity: 0.9 }} />
-            ) : (
-              <span style={{ fontSize: '42px', color: '#3D2944' }}>Sandi</span>
-            )}
-          </div>
+    const fonts = await Promise.all((editorial ? ['normal'] : ['normal', 'italic']).map(cargarFuente));
+    return new ImageResponse(editorial ? (
+      <div style={{ ...columna, width, height, position: 'relative', color: '#fff', backgroundColor: '#342b33', fontFamily: tipografia }}>
+        <img src={foto} width={width} height={height} style={{ position: 'absolute', top: 0, left: 0, objectFit: 'cover' }} />
+        <div style={{ display: 'flex', position: 'absolute', top: 0, left: 0, width, height, backgroundImage: 'linear-gradient(180deg, rgba(24,18,25,0.64), rgba(24,18,25,0) 26%, rgba(24,18,25,0) 52%, rgba(24,18,25,0.83))' }} />
+        <div style={{ ...cabecera, position: 'absolute', top: story ? 165 : 73 }}>COLECCIÓN SANDI</div>
+        <div style={{ ...columna, position: 'absolute', bottom: story ? 232 : 68, width: 860, gap: 25 }}>
+          <div style={titulo}>{producto}</div>
+          {logo ? <div style={{ display: 'flex', backgroundColor: 'rgba(250,247,252,0.96)', padding: '7px 15px', borderRadius: 4 }}><img src={logo} width={155} height={72} style={{ objectFit: 'contain' }} /></div> : null}
         </div>
-      ),
-      {
-        width,
-        height,
-        fonts: [
-          {
-            name: 'Cormorant Garamond',
-            data: fontData,
-            style: 'normal',
-            weight: 400,
-          },
-        ],
-      }
-    );
-  } catch (err) {
-    return new Response('Error generando imagen: ' + err.message, { status: 500 });
+      </div>
+    ) : (
+      <div style={{ ...columna, width, height, backgroundColor: '#FAF7FC', color: '#352841', fontFamily: tipografia, paddingTop: story ? 174 : 74, gap: story ? 34 : 24 }}>
+        <div style={cabecera}>COLECCIÓN SANDI</div>
+        <div style={{ display: 'flex', width: 928, height: fotoAlto, backgroundColor: '#fff', padding: 20 }}>
+          <img src={foto} width={888} height={fotoAlto - 40} style={{ objectFit: 'cover' }} />
+        </div>
+        <div style={{ ...columna, width: 876, gap: 8 }}>
+          <div style={titulo}>{producto}</div>
+          {lema !== producto ? <div style={{ fontStyle: 'italic', fontSize: 37, textAlign: 'center', color: '#594862' }}>{lema}</div> : null}
+          {logo ? <img src={logo} width={155} height={72} style={{ objectFit: 'contain' }} /> : null}
+        </div>
+      </div>
+    ), { width, height, fonts, headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return new Response('Error generando imagen: ' + error.message, { status: 500 });
   }
 }
