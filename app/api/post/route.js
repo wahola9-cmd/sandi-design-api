@@ -30,7 +30,7 @@ const capa = (x,y,width,height,style={}) => ({position:'absolute',left:x,top:y,w
 const texto = (size, style={}) => ({fontFamily:garamond,fontWeight:600,fontSize:size,lineHeight:1.02,...style});
 const caja = (style,children) => <div style={{display:'flex',...style}}>{children}</div>;
 
-function bocetoSandi({diseno, story, fotos, nombres, nombre, titular, detalle, icono, logo, original}) {
+function bocetoSandi({diseno, story, fotos, nombres, nombre, titular, detalle, icono, logo, logoBlanco, original}) {
   const W=1080, H=story?1920:1350, y=story?154:64;
   if ((diseno==='cara'||diseno==='miradas'||diseno==='guia') && fotos.length<2) diseno=diseno==='cara'?'ficha':'pie';
   if (diseno==='secuencia'&&fotos.length<3) diseno=fotos.length===2?'miradas':'pie';
@@ -51,7 +51,7 @@ function bocetoSandi({diseno, story, fotos, nombres, nombre, titular, detalle, i
   if(diseno==='ficha') {
     piezas=[agrupado(76,y,900,70,etiqueta('SANDI')), imagen(0,story?264:360,y+120,story?740:720,story?1120:1166,original?'contain':'cover'),agrupado(76,y+173,110,110,sello()),agrupado(76,story?1250:850,story?748:720,story?340:372,[titulo(letrero,103,600),nota(detalle)],{padding:'46px 49px',backgroundColor:marfil,justifyContent:'center'})];
   } else if(diseno==='para') {
-    piezas=[imagen(0,0,story?104:0,1080,story?1100:954,original?'contain':'cover'),caja(capa(0,story?1080:930,1080,story?840:420,{backgroundColor:violeta})),agrupado(100,story?1060:715,876,story?440:420,[etiqueta('PARA.'),caja({width:764,height:2,backgroundColor:lila}),titulo(titular,96,765),nota(detalle)],{padding:'44px 55px',backgroundColor:marfil,transform:'rotate(-3deg)',justifyContent:'center'}),agrupado(795,story?1550:1213,240,106,firma(),{backgroundColor:marfil,padding:'2px 3px'})];
+    piezas=[imagen(0,0,story?104:0,1080,story?1100:954,original?'contain':'cover'),caja(capa(0,story?1080:930,1080,story?840:420,{backgroundColor:violeta})),agrupado(100,story?1060:715,876,story?440:420,[etiqueta('PARA.'),caja({width:764,height:2,backgroundColor:lila}),titulo(titular,96,765),nota(detalle)],{padding:'44px 55px',backgroundColor:marfil,transform:'rotate(-3deg)',justifyContent:'center'}),agrupado(795,story?1550:1213,240,106,logoBlanco?<img src={logoBlanco} width={232} height={104} style={{objectFit:'contain'}}/>:null)];
   } else if(diseno==='cara') {
     piezas=[caja(capa(0,0,1080,story?845:620,{backgroundColor:violeta})),agrupado(72,y,870,320,[titulo(titular,110,795)],{color:marfil}),...fotos.slice(0,2).flatMap((_,i)=>{const x=72+i*480, top=story?660:515, alto=story?545:505;return [imagen(i,x,top,456,alto),agrupado(x,top+alto,456,93,nota(nombres[i]),{alignItems:'center',justifyContent:'center',backgroundColor:lila})]}),agrupado(78,story?1510:1200,910,100,story?null:nota(detalle||'¿Cuál elegirías?'))];
   } else if(diseno==='sangre') {
@@ -79,7 +79,8 @@ export async function GET(request) {
   const otros = q.getAll('fotoExtra').slice(0,2);
   if (otros.some(url => !urlDrive.test(url))) return new Response('Foto extra de Drive inválida', { status: 400 });
   const iconoUrl = q.get('icono');
-  if (!urlDrive.test(foto || '') || [logo, iconoUrl].some(url => url && !urlDrive.test(url))) {
+  const logoVector = q.get('logoVector');
+  if (!urlDrive.test(foto || '') || [logo, iconoUrl, logoVector].some(url => url && !urlDrive.test(url))) {
     return new Response('Usa una URL directa de Drive para los recursos', { status: 400 });
   }
   const editorial = q.get('opcion') === '2';
@@ -94,6 +95,18 @@ export async function GET(request) {
   const titulo = { fontFamily: garamond, fontWeight: 600, fontSize: producto.length > 34 ? 57 : producto.length > 20 ? 70 : 88, lineHeight: 1.08, letterSpacing: 0 };
   const etiqueta = { fontFamily: nunito, fontSize: 27, letterSpacing: 3 };
   const fotoAlto = story ? 960 : 670;
+  let logoBlanco = null;
+  if (logoVector && q.get('diseno') === 'para') {
+    try {
+      const v = await fetch(logoVector);
+      const vector = v.ok ? await v.text() : '';
+      if (vector.length < 250000 && /<svg\b/i.test(vector)) {
+        const sinFondo = vector.replace(/(fill\s*=\s*["']|fill\s*:\s*)(?:#(?:ffffff|fff)\b|white\b)/gi, '$1none');
+        const blanco = sinFondo.replace(/(fill\s*=\s*["']|fill\s*:\s*)#[a-f\d]{3,8}\b/gi, '$1#FCFAF7');
+        logoBlanco = 'data:image/svg+xml;base64,' + btoa(Array.from(new TextEncoder().encode(blanco), byte => String.fromCharCode(byte)).join(''));
+      }
+    } catch {}
+  }
   let icono = null;
   if (iconoUrl) {
     try {
@@ -115,7 +128,7 @@ export async function GET(request) {
       const fotos = [foto,...otros];
       const nombres = fotos.map((_,i)=>limpio(q.getAll('nombreFoto')[i],55)|| (i===0?producto:'Vista '+(i+1)));
       const titular = limpio(q.get('titular'),82) || (diseno==='sangre'?'':producto);
-      const arte = bocetoSandi({diseno, story, fotos, nombres, nombre:producto, titular, detalle:limpio(q.get('detalle'),86), icono, logo, original});
+      const arte = bocetoSandi({diseno, story, fotos, nombres, nombre:producto, titular, detalle:limpio(q.get('detalle'),86), icono, logo, logoBlanco, original});
       return new ImageResponse(arte, { width, height, fonts, headers: { 'Cache-Control': 'no-store', 'X-Sandi-Bocetos': 'v1' } });
     }
     if (editorial) {
