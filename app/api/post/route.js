@@ -14,11 +14,11 @@ export async function GET(request) {
       return new Response('Falta el parámetro foto', { status: 400 });
     }
 
-    // Satori requiere .ttf o .otf (no .woff2)
+    // Descargar Cormorant Garamond .ttf desde CDN estático (Fontsource)
     const fontData = await fetch(
-      'https://github.com/google/fonts/raw/main/ofl/cormorantgaramond/CormorantGaramond-Regular.ttf'
+      'https://cdn.jsdelivr.net/fontsource/fonts/cormorant-garamond@latest/latin-400-normal.ttf'
     ).then((res) => {
-      if (!res.ok) throw new Error('No se pudo cargar la fuente TTF');
+      if (!res.ok) throw new Error('Error cargando fuente: HTTP ' + res.status);
       return res.arrayBuffer();
     });
 
