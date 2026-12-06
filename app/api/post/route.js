@@ -110,7 +110,7 @@ export async function GET(request) {
   try {
     const fonts = await Promise.all([fuente(garamond, 'cormorant-garamond', 600), fuente(nunito, 'nunito', 400)]);
     if (estilosSandi.has(q.get('diseno'))) {
-      const limpio = (t, max) => (t || '').normalize('NFC').replace(/s+/g,' ').trim().slice(0,max);
+      const limpio = (t, max) => (t || '').normalize('NFC').replace(/\s+/g,' ').trim().slice(0,max);
       const diseno = q.get('diseno');
       const fotos = [foto,...otros];
       const nombres = fotos.map((_,i)=>limpio(q.getAll('nombreFoto')[i],55)|| (i===0?producto:'Vista '+(i+1)));
