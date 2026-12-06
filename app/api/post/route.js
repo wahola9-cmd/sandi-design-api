@@ -28,8 +28,8 @@ export async function GET(request) {
   const q = new URL(request.url).searchParams;
   const foto = q.get('foto');
   const logo = q.get('logo');
-  const icono = q.get('icono');
-  if (!urlDrive.test(foto || '') || [logo, icono].some(url => url && !urlDrive.test(url))) {
+  const iconoUrl = q.get('icono');
+  if (!urlDrive.test(foto || '') || [logo, iconoUrl].some(url => url && !urlDrive.test(url))) {
     return new Response('Usa una URL directa de Drive para los recursos', { status: 400 });
   }
   const editorial = q.get('opcion') === '2';
@@ -44,6 +44,17 @@ export async function GET(request) {
   const titulo = { fontFamily: garamond, fontWeight: 600, fontSize: producto.length > 34 ? 57 : producto.length > 20 ? 70 : 88, lineHeight: 1.08, letterSpacing: 0 };
   const etiqueta = { fontFamily: nunito, fontSize: 27, letterSpacing: 3 };
   const fotoAlto = story ? 960 : 670;
+  let icono = null;
+  if (iconoUrl) {
+    try {
+      const r = await fetch(iconoUrl);
+      const svg = r.ok ? await r.text() : '';
+      if (svg.length < 250000 && /<svg\b/i.test(svg)) {
+        const transparente = svg.replace(/(fill\s*=\s*["']|fill\s*:\s*)(?:#(?:ffffff|fff)\b|white\b)/gi, '$1none');
+        icono = 'data:image/svg+xml;base64,' + btoa(Array.from(new TextEncoder().encode(transparente), byte => String.fromCharCode(byte)).join(''));
+      }
+    } catch {}
+  }
   const iconoGrande = icono && <img src={icono} width={166} height={166} style={{ position: 'absolute', right: 62, top: story ? 156 : 70, opacity: 0.18, objectFit: 'contain' }} />;
   const logoCompleto = logo && <img src={logo} width={224} height={98} style={{ objectFit: 'contain' }} />;
   try {
