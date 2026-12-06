@@ -6,15 +6,16 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const opcion = searchParams.get('opcion') || '1';
+    const formato = searchParams.get('formato') || 'post'; // 'post' (4:5) o 'story' (9:16)
     const fotoUrl = searchParams.get('foto');
     const logoUrl = searchParams.get('logo');
     const frase = searchParams.get('frase') || 'Para que me lleves cerquita';
+    const subtitulo = searchParams.get('subtitulo') || 'COLECCIÓN SANDI';
 
     if (!fotoUrl) {
       return new Response('Falta el parámetro foto', { status: 400 });
     }
 
-    // Descargar Cormorant Garamond .ttf desde CDN estático (Fontsource)
     const fontData = await fetch(
       'https://cdn.jsdelivr.net/fontsource/fonts/cormorant-garamond@latest/latin-400-normal.ttf'
     ).then((res) => {
@@ -22,14 +23,17 @@ export async function GET(request) {
       return res.arrayBuffer();
     });
 
+    const esStory = formato === 'story';
     const esEditorial = opcion === '2';
+    const width = 1080;
+    const height = esStory ? 1920 : 1350;
 
     return new ImageResponse(
       (
         <div
           style={{
-            width: '1080px',
-            height: '1350px',
+            width: `${width}px`,
+            height: `${height}px`,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -37,7 +41,7 @@ export async function GET(request) {
             background: esEditorial
               ? 'linear-gradient(160deg, #EFE5F5 0%, #DFCCE9 100%)'
               : 'linear-gradient(180deg, #FAF7FC 0%, #F1E8F6 100%)',
-            padding: esEditorial ? '70px' : '80px',
+            padding: esStory ? '130px 75px 150px 75px' : esEditorial ? '70px' : '80px',
             fontFamily: '"Cormorant Garamond"',
             position: 'relative',
           }}
@@ -46,10 +50,10 @@ export async function GET(request) {
           <div
             style={{
               position: 'absolute',
-              top: '36px',
-              left: '36px',
-              right: '36px',
-              bottom: '36px',
+              top: esStory ? '54px' : '36px',
+              left: esStory ? '44px' : '36px',
+              right: esStory ? '44px' : '36px',
+              bottom: esStory ? '54px' : '36px',
               border: esEditorial
                 ? '1.5px solid rgba(61, 41, 68, 0.18)'
                 : '1.5px solid rgba(61, 41, 68, 0.12)',
@@ -64,35 +68,32 @@ export async function GET(request) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              height: '90px',
+              height: '95px',
               zIndex: 2,
             }}
           >
             {!esEditorial && logoUrl ? (
-              <img
-                src={logoUrl}
-                height={76}
-                style={{ objectFit: 'contain' }}
-              />
+              <img src={logoUrl} height={80} style={{ objectFit: 'contain' }} />
             ) : (
               <span
                 style={{
-                  fontSize: '26px',
+                  fontSize: '28px',
                   letterSpacing: '0.28em',
                   textTransform: 'uppercase',
                   color: '#5C4166',
+                  textAlign: 'center',
                 }}
               >
-                COLECCIÓN SANDI
+                {subtitulo}
               </span>
             )}
           </div>
 
-          {/* Contenedor central del producto */}
+          {/* Contenedor central de la foto */}
           <div
             style={{
-              width: esEditorial ? '860px' : '840px',
-              height: esEditorial ? '980px' : '880px',
+              width: esStory ? '900px' : esEditorial ? '860px' : '840px',
+              height: esStory ? '1260px' : esEditorial ? '980px' : '880px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -118,29 +119,28 @@ export async function GET(request) {
           <div
             style={{
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              height: '90px',
+              minHeight: '100px',
               width: '100%',
               zIndex: 2,
+              padding: '0 20px',
             }}
           >
             {!esEditorial ? (
               <span
                 style={{
-                  fontSize: '44px',
+                  fontSize: esStory ? '48px' : '44px',
                   color: '#3D2944',
                   letterSpacing: '0.02em',
+                  textAlign: 'center',
                 }}
               >
                 {frase}
               </span>
             ) : logoUrl ? (
-              <img
-                src={logoUrl}
-                height={58}
-                style={{ objectFit: 'contain', opacity: 0.9 }}
-              />
+              <img src={logoUrl} height={62} style={{ objectFit: 'contain', opacity: 0.9 }} />
             ) : (
               <span style={{ fontSize: '42px', color: '#3D2944' }}>Sandi</span>
             )}
@@ -148,8 +148,8 @@ export async function GET(request) {
         </div>
       ),
       {
-        width: 1080,
-        height: 1350,
+        width,
+        height,
         fonts: [
           {
             name: 'Cormorant Garamond',
