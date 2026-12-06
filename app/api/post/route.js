@@ -1,6 +1,7 @@
+import sharp from 'sharp';
+
 import { ImageResponse } from 'next/og';
 
-export const runtime = 'edge';
 
 const violeta = '#452284';
 const lila = '#E8DCF5';
@@ -72,7 +73,7 @@ function bocetoSandi({diseno, story, fotos, nombres, nombre, titular, detalle, i
   return <div style={general}>{piezas}</div>;
 }
 
-export async function GET(request) {
+async function renderPngSandi(request) {
   const q = new URL(request.url).searchParams;
   const foto = q.get('foto');
   const logo = q.get('logo');
@@ -164,5 +165,165 @@ export async function GET(request) {
     ), { width, height, fonts, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return new Response('Error generando imagen: ' + error.message, { status: 500 });
+  }
+}
+export const runtime = 'nodejs';
+
+const MAX_SANDI_BYTES = 10 * 1024 * 1024;
+const MAX_SANDI_PIXELS = 16_000_000;
+const origenDriveSandi =
+  /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+(?:\?resourcekey=[\w-]+)?$/;
+
+class ImagenSandiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function leerImagenSandi(res) {
+  if (!res.body) {
+    throw new ImagenSandiError('La imagen está vacía', 502);
+  }
+  if (Number(res.headers.get('content-length') || 0) > MAX_SANDI_BYTES) {
+    throw new ImagenSandiError('La imagen supera el límite', 413);
+  }
+
+  const lector = res.body.getReader();
+  const partes = [];
+  let total = 0;
+
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    total += value.byteLength;
+
+    if (total > MAX_SANDI_BYTES) {
+      await lector.cancel();
+      throw new ImagenSandiError('La imagen supera el límite', 413);
+    }
+
+    partes.push(Buffer.from(value));
+  }
+
+  return Buffer.concat(partes, total);
+}
+
+async function cargarImagenDriveSandi(url) {
+  if (!url || !origenDriveSandi.test(url)) {
+    throw new ImagenSandiError(
+      'Indica el enlace directo de la pieza aprobada en Drive',
+      400
+    );
+  }
+
+  let destino = new URL(url);
+
+  for (let i = 0; i < 3; i++) {
+    const res = await fetch(destino, {
+      redirect: 'manual',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000)
+    });
+
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const location = res.headers.get('location');
+      if (!location) break;
+
+      const siguiente = new URL(location, destino);
+      const hostPermitido =
+        /^(?:lh[1-9]\d*\.)?googleusercontent\.com$/i.test(siguiente.hostname) ||
+        siguiente.hostname === 'drive.usercontent.google.com';
+
+      if (
+        siguiente.protocol !== 'https:' ||
+        siguiente.port ||
+        siguiente.username ||
+        siguiente.password ||
+        !hostPermitido
+      ) {
+        throw new ImagenSandiError('Redirección de imagen no admitida', 502);
+      }
+
+      await res.body?.cancel();
+      destino = siguiente;
+      continue;
+    }
+
+    const tipo = res.headers.get('content-type') || '';
+    if (!res.ok || !/^image\/(?:png|jpeg|webp)\b/i.test(tipo)) {
+      throw new ImagenSandiError(
+        'Drive no devolvió una imagen pública válida',
+        502
+      );
+    }
+
+    return res;
+  }
+
+  throw new ImagenSandiError('No se pudo recuperar la pieza aprobada', 502);
+}
+
+export async function GET(request) {
+  const q = new URL(request.url).searchParams;
+  const format = (q.get('format') || 'png').toLowerCase();
+  const convertir = q.get('convertir') === '1';
+
+  if (!['png', 'jpg', 'jpeg'].includes(format)) {
+    return Response.json(
+      { error: 'Formato esperado: png o jpg' },
+      { status: 400 }
+    );
+  }
+
+  if (convertir && format === 'png') {
+    return Response.json(
+      { error: 'Usa format=jpg para convertir una pieza aprobada' },
+      { status: 400 }
+    );
+  }
+
+  if (format === 'png') {
+    return renderPngSandi(request);
+  }
+
+  try {
+    const fuente = convertir
+      ? await cargarImagenDriveSandi(q.get('foto'))
+      : await renderPngSandi(request);
+
+    if (!fuente.ok) return fuente;
+
+    if (!/^image\/(?:png|jpeg|webp)\b/i.test(fuente.headers.get('content-type') || '')) {
+      throw new ImagenSandiError('El render no devolvió una imagen', 502);
+    }
+
+    const jpeg = await sharp(await leerImagenSandi(fuente), {
+      limitInputPixels: MAX_SANDI_PIXELS,
+      failOn: 'error'
+    })
+      .rotate()
+      .flatten({ background: '#FCFAF7' })
+      .toColourspace('srgb')
+      .jpeg({ quality: 90, mozjpeg: true })
+      .toBuffer();
+
+    const headers = new Headers({
+      'Content-Type': 'image/jpeg',
+      'Content-Length': String(jpeg.length),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+
+    const version = fuente.headers.get('x-sandi-bocetos');
+    if (version) headers.set('X-Sandi-Bocetos', version);
+
+    return new Response(jpeg, { status: 200, headers });
+  } catch (error) {
+    const conocido = error instanceof ImagenSandiError;
+    return Response.json(
+      { error: conocido ? error.message : 'No se pudo exportar el JPEG' },
+      { status: conocido ? error.status : 502 }
+    );
   }
 }
