@@ -1,0 +1,111 @@
+name: Sandi · Render con Playwright
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sandi-playwright.yml'
+
+permissions: {}
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar Chromium y tipografías
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm install --no-save --no-package-lock playwright@1.52.0 @fontsource/cormorant-garamond@5 @fontsource/nunito@5
+          npx playwright install --with-deps chromium
+      - name: Renderizar y verificar 24 piezas de muestra
+        working-directory: ${{ runner.temp }}
+        run: |
+          cat > sandi-render.cjs <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const { chromium } = require('playwright');
+
+          const output = 'sandi-preview';
+          const templates = {
+            'marca-marco': ['#E8DCF5', '#452284', 'Colección Sandi', 'Un detalle para llevar cerca'],
+            'marca-retrato': ['#FCFAF7', '#282036', 'Selección Sandi', 'Pequeños rituales'],
+            'marca-dividida': ['#452284', '#FCFAF7', 'Colección Sandi', 'Un regalo con intención'],
+            'editorial-ambiente': ['#DAC6B6', '#282036', 'Sandi editorial', 'Luz de ventana'],
+            'editorial-detalle': ['#E8DCF5', '#282036', 'Sandi editorial', 'De cerca'],
+            'editorial-enmarcada': ['#FCFAF7', '#452284', 'Sandi editorial', 'Una pausa suave'],
+          };
+          const formats = { post: 1350, story: 1920 };
+          const font = (family, pkg, weight) => {
+            const path = 'node_modules/@fontsource/' + pkg + '/files/' + pkg + '-latin-' + weight + '-normal.woff2';
+            return '@font-face{font-family:' + family + ';src:url(data:font/woff2;base64,' + fs.readFileSync(path).toString('base64') + ') format("woff2")}';
+          };
+          const fonts = font('Cormorant', 'cormorant-garamond', 600) + font('Nunito', 'nunito', 600);
+
+          function html(name, format, height) {
+            const [paper, ink, eyebrow, caption] = templates[name];
+            return `<!doctype html><html lang="es"><meta charset="utf-8"><style>
+              ${fonts}
+              *{box-sizing:border-box}html,body{margin:0}body{width:1080px;height:${height}px}
+              main{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:40px;width:100%;height:100%;padding:74px;background:${paper};color:${ink};overflow:hidden;text-align:center}
+              header{position:relative;z-index:1;font:28px Nunito,sans-serif;letter-spacing:.28em;text-transform:uppercase}
+              .photo{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;background:linear-gradient(132deg,#ede1d1,#bfa99a 65%,#8e786e)}
+              .photo::before{content:'';position:absolute;inset:-40%;background:repeating-linear-gradient(133deg,transparent 0 16%,#fff5 17% 24%,transparent 28% 42%);filter:blur(20px)}
+              .bottle{position:relative;width:260px;height:340px;border:2px solid #fff8;border-radius:34px 34px 48px 48px;background:linear-gradient(105deg,#fff7,#caa678 20%,#f2d7b0 53%,#9b7048 100%);box-shadow:30px 40px 65px #35242a55;display:grid;place-items:center;font:22px Nunito,sans-serif;letter-spacing:.15em;color:#35242a}
+              .bottle::before{content:'';position:absolute;top:-97px;width:118px;height:97px;border-radius:16px 16px 2px 2px;background:repeating-linear-gradient(90deg,#6d5360,#d4c5ce 14px,#8d7584 23px)}
+              footer{position:relative;z-index:1}h1{font:88px/.94 Cormorant,serif;letter-spacing:-.025em;margin:0;overflow-wrap:anywhere}p{margin:19px 0 0;font:30px Nunito,sans-serif}
+              .mark{display:block;margin-top:35px;font:37px Cormorant,serif;letter-spacing:.18em}
+              .marca-marco .photo{border:18px solid #fff}.marca-retrato .photo{margin-inline:95px;border-radius:450px 450px 4px 4px}
+              .marca-dividida{grid-template: auto minmax(0,1fr) / 1.2fr 1fr;align-items:center;text-align:left}.marca-dividida header{grid-column:1/-1}.marca-dividida .photo{align-self:stretch}.marca-dividida h1{font-size:76px}
+              .editorial-ambiente{color:#fff9f1}.editorial-ambiente .photo{position:absolute;inset:0}.editorial-ambiente .photo::after{content:'';position:absolute;inset:0;background:linear-gradient(#281d2859,transparent 31%,transparent 58%,#211722e8)}.editorial-ambiente footer{grid-row:3}
+              .editorial-detalle{grid-template-rows:auto minmax(0,1fr) auto;text-align:left;padding-inline:0}.editorial-detalle header,.editorial-detalle footer{padding-inline:74px}.editorial-detalle .bottle{transform:scale(1.52) translate(95px,74px)}
+              .editorial-enmarcada{padding-inline:105px}.editorial-enmarcada .photo{border:1px solid #452284;border-radius:220px 220px 0 0}
+              .story{padding-top:160px;padding-bottom:210px}.story.marca-dividida{grid-template:auto minmax(0,1fr) auto / 1fr}.story.marca-dividida h1{font-size:88px}
+            </style><main class="${name} ${format}"><header>${eyebrow}</header>
+            <section class="photo" aria-label="Frasco ficticio"><div class="bottle">MUESTRA</div></section>
+            <footer><h1>212 VIP Rosé</h1><p>${caption}</p><span class="mark">SANDI</span></footer></main></html>`;
+          }
+
+          async function run() {
+            fs.mkdirSync(output, { recursive: true });
+            const browser = await chromium.launch();
+            try {
+              const page = await browser.newPage({ deviceScaleFactor: 1 });
+              for (const [format, height] of Object.entries(formats)) {
+                await page.setViewportSize({ width: 1080, height });
+                for (const name of Object.keys(templates)) {
+                  await page.setContent(html(name, format, height));
+                  const metrics = await page.evaluate(async () => {
+                    await document.fonts.ready;
+                    const main = document.querySelector('main');
+                    const footer = document.querySelector('footer').getBoundingClientRect();
+                    return { width: main.clientWidth, height: main.clientHeight,
+                      visible: footer.bottom <= main.clientHeight && footer.right <= main.clientWidth,
+                      fonts: [...document.fonts].every(face => face.status === 'loaded') };
+                  });
+                  assert.deepEqual(metrics, { width: 1080, height, visible: true, fonts: true });
+                  const target = output + '/' + format + '-' + name;
+                  const png = await page.screenshot({ path: target + '.png', type: 'png' });
+                  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, height]);
+                  const jpg = await page.screenshot({ path: target + '.jpg', type: 'jpeg', quality: 94 });
+                  assert.equal(jpg.readUInt16BE(0), 0xffd8);
+                  assert.equal(jpg.readUInt16BE(jpg.length - 2), 0xffd9);
+                  console.log(format + ' / ' + name + ' · ' + height + ' px');
+                }
+              }
+            } finally {
+              await browser.close();
+            }
+          }
+          run().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+          node sandi-render.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandi-playwright-muestras
+          path: ${{ runner.temp }}/sandi-preview
+          if-no-files-found: error
+          retention-days: 7
